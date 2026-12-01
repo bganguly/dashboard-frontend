@@ -233,7 +233,11 @@ export default function Chart({ endpoint = "/api/aggregates", topN = DEFAULT_TOP
       <header className="mb-3 flex items-center justify-between">
         <div>
           <h2 className="text-base font-semibold">Aggregates</h2>
-          <p className="text-xs text-gray-500">{range.from} → {range.to}<span className="ml-2 text-gray-400">drag slider to rescan</span></p>
+          <p className="text-xs text-gray-500">
+            {fetchedOnce
+              ? <>{range.from} → {range.to}<span className="ml-2 text-gray-400">drag slider to rescan</span></>
+              : <span className="inline-block h-3 w-32 animate-pulse rounded bg-gray-200 align-middle dark:bg-gray-700" />}
+          </p>
         </div>
         {loading && <span className="text-xs text-indigo-500" aria-live="polite">updating…</span>}
       </header>

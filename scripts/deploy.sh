@@ -19,7 +19,7 @@ TAG=""
 IMAGE=""
 _FE_PREFIX=""
 REGISTRY=""
-GKE_CLUSTER="dash-gke-cluster"
+GKE_CLUSTER="dash-full-cluster"
 GKE_ZONE=""
 K8S_NAMESPACE="dash"
 
@@ -262,18 +262,7 @@ _resolve_backend_url() {
   [[ -n "$BACKEND_URL" ]] && return
 
   if [[ "$DEPLOY_TARGET" == "gke" ]]; then
-    if ! command -v kubectl >/dev/null 2>&1; then
-      printf '  kubectl not found — installing via gcloud components...\n'
-      gcloud components install kubectl --quiet
-    fi
-    local _SDK_BIN _IP
-    _SDK_BIN="$(gcloud info --format='value(installation.sdk_root)')/bin"
-    export PATH="${_SDK_BIN}:${PATH}"
-    gcloud container clusters get-credentials "$GKE_CLUSTER" \
-      --zone "$GKE_ZONE" --project "$GCP_PROJECT"
-    _IP=$(kubectl get ingress dash-backend -n "$K8S_NAMESPACE" \
-      -o jsonpath='{.status.loadBalancer.ingress[0].ip}' 2>/dev/null || true)
-    [[ -n "$_IP" ]] && BACKEND_URL="http://${_IP}"
+    BACKEND_URL="http://dash-backend.${K8S_NAMESPACE}.svc.cluster.local"
   else
     local _IP
     if [[ -n "$BACKEND_INFRA_DIR" && -d "$BACKEND_INFRA_DIR" ]] && command -v pulumi >/dev/null 2>&1; then
@@ -362,8 +351,8 @@ _deploy_gke() {
     --substitutions "_IMAGE=${IMAGE},_BACKEND_URL=${BACKEND_URL},_CLUSTER=${GKE_CLUSTER},_ZONE=${GKE_ZONE},_NAMESPACE=${K8S_NAMESPACE}" \
     --project "$GCP_PROJECT"
 
-  FRONTEND_URL="<check GKE ingress — see Cloud Build output above>"
-  printf '\nDone. Check ingress IP in Cloud Build output above.\n'
+  FRONTEND_URL="https://react-dashboard.cascadestaffinggroup.com"
+  printf '\nDone. Frontend: %s\n' "$FRONTEND_URL"
 }
 
 # ── Main ──────────────────────────────────────────────────────────────────────

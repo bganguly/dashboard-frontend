@@ -11,8 +11,8 @@ routing `/api/*` to the Spring Boot backend with TLS SNI passthrough.
 
 | Endpoint | URL |
 |---|---|
-| **App** | https://dash-react-frontend-77y7e2wykq-uc.a.run.app |
-| **API Explorer** | https://dash-react-frontend-77y7e2wykq-uc.a.run.app/api-explorer |
+| **App** | https://react-dashboard.cascadestaffinggroup.com |
+| **API Explorer** | https://react-dashboard.cascadestaffinggroup.com/api-explorer |
 | **Portfolio demo** | https://bganguly.github.io/#orders_dashboard |
 
 > Cloud Run scales to zero when idle; the first request after a period of inactivity may have a slight delay.

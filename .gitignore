@@ -8,4 +8,3 @@ tsconfig.tsbuildinfo
 infra/Pulumi.angular.yaml
 infra/Pulumi.full.yaml
 cloudbuild-gke.yaml
-k8s/

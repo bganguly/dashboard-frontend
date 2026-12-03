@@ -262,7 +262,10 @@ _resolve_backend_url() {
   [[ -n "$BACKEND_URL" ]] && return
 
   if [[ "$DEPLOY_TARGET" == "gke" ]]; then
-    BACKEND_URL="http://dash-backend.${K8S_NAMESPACE}.svc.cluster.local"
+    local _BE_NS
+    _BE_NS=$([[ "$DEPLOY_MODE" == "lite" ]] && printf 'dash-lite' || printf 'dash-full')
+    local _BE_SVC="${_BE_NS}-backend"
+    BACKEND_URL="http://${_BE_SVC}.${_BE_NS}.svc.cluster.local"
   else
     local _IP
     if [[ -n "$BACKEND_INFRA_DIR" && -d "$BACKEND_INFRA_DIR" ]] && command -v pulumi >/dev/null 2>&1; then

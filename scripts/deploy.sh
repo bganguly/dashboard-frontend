@@ -6,12 +6,8 @@ INFRA_DIR="$ROOT_DIR/infra"
 BACKEND_INFRA_DIR="$(cd "$ROOT_DIR/../springboot-dashboard-backend/infra" 2>/dev/null && pwd || true)"
 
 # ── Deployment note ───────────────────────────────────────────────────────────
-# This React frontend deploys alongside the GKE backend path in springboot-dashboard-backend.
-# When BACKEND_RUNTIME=gke, the backend lives in GKE (dash-full-cluster / dash-full namespace)
-# and this frontend is served via GKE Ingress + ManagedCertificate at:
-#   https://react-dashboard.cascadestaffinggroup.com  (static IP: dash-fe-ip / 34.111.20.9)
-# The Next.js frontend (dashboard-nextjs) is a separate repo that uses BACKEND_RUNTIME=cr
-# (Cloud Run) and is unaffected by deploys here.
+# This React frontend deploys to Cloud Run alongside springboot-dashboard-backend (BACKEND_RUNTIME=cr).
+# The Next.js frontend (dashboard-nextjs) is a separate repo that uses the same backend.
 # ─────────────────────────────────────────────────────────────────────────────
 
 _TARGET=""
@@ -28,10 +24,6 @@ TAG=""
 IMAGE=""
 _FE_PREFIX=""
 REGISTRY=""
-GKE_CLUSTER="dash-full-cluster"
-GKE_ZONE=""
-K8S_NAMESPACE="dash"
-
 cd "$ROOT_DIR"
 
 # ── Load modules ──────────────────────────────────────────────────────────────
@@ -139,7 +131,7 @@ _prompt_menu() {
   printf '\n'
   printf '  [2] Full   — GCP: Cloud Run (scales to zero) ~4M orders [React + Spring Boot card]'
   (( _full_count > 0 )) && printf ' [%s resources active]' "$_full_count" || printf ' [not deployed]'
-  printf '               Cloud Run deployment; GKE available on request.\n'
+  printf '\n'
   printf '\nChoice [1/2, default 2]: '
   read -r _MODE
   case "$_MODE" in
@@ -213,12 +205,9 @@ _check_gcloud_auth() {
   printf '  Project: %s  Region: %s\n' "$GCP_PROJECT" "$GCP_REGION"
 }
 
-# ── Resolve deploy target (GKE vs Cloud Run) ──────────────────────────────────
+# ── Resolve deploy target ─────────────────────────────────────────────────────
 
 _resolve_deploy_target() {
-  local DEMO_SCALE
-  DEMO_SCALE="$( [[ "$DEPLOY_MODE" == "full" ]] && printf '~4M demo orders' || printf '~500K demo orders' )"
-
   TAG=$(find "$ROOT_DIR/src" "$ROOT_DIR/Dockerfile" \
       "$ROOT_DIR/index.html" "$ROOT_DIR/package.json" "$ROOT_DIR/vite.config"* \
       "$ROOT_DIR/nginx.conf.template" \
@@ -226,40 +215,7 @@ _resolve_deploy_target() {
     | _shasum | cut -c1-16 || true)
   TAG="${TAG:-$(date +%Y%m%d%H%M%S)}"
 
-  if [[ "$DEPLOY_MODE" == "lite" ]]; then
-    DEPLOY_TARGET="cloudrun"
-    printf '\n  [lite] Skipping GKE — deploying to Cloud Run.\n'
-  else
-    local _GKE_EXISTS _CR_EXISTS
-    _GKE_EXISTS=$(gcloud container clusters describe "${GKE_CLUSTER}" \
-      --zone "${GCP_REGION}-a" --project "$GCP_PROJECT" --format="value(name)" 2>/dev/null || true)
-    _CR_EXISTS=$(gcloud run services describe dash-react-frontend \
-      --region "$GCP_REGION" --project "$GCP_PROJECT" --format="value(name)" 2>/dev/null || true)
-    if [[ -n "$_GKE_EXISTS" ]]; then
-      DEPLOY_TARGET="gke"
-      printf '\n  GKE cluster detected — redeploying to GKE.\n'
-    elif [[ -n "$_CR_EXISTS" ]]; then
-      DEPLOY_TARGET="cloudrun"
-      printf '\n  Cloud Run service detected — redeploying to Cloud Run.\n'
-    else
-      printf '\n  No existing deployment detected.\n'
-      if [[ -t 0 ]]; then
-        printf '  Continue to deploy to Cloud Run? [Y/n]: '
-        local _CHOICE
-        read -r _CHOICE
-        case "${_CHOICE:-Y}" in
-          [nN]*) DEPLOY_TARGET="gke" ;;
-          *)     DEPLOY_TARGET="cloudrun" ;;
-        esac
-      else
-        DEPLOY_TARGET="cloudrun"
-        printf '  Non-interactive — defaulting to Cloud Run.\n'
-      fi
-      printf '\n  Target: %s\n' "$DEPLOY_TARGET"
-    fi
-  fi
-
-  GKE_ZONE="${GCP_REGION}-a"
+  DEPLOY_TARGET="cloudrun"
   _FE_PREFIX=$([[ "$DEPLOY_MODE" == "lite" ]] && printf 'dash-react-lite' || printf 'dash-react')
   REGISTRY="${_FE_PREFIX}-frontend-repo"
 }
@@ -270,29 +226,10 @@ _resolve_backend_url() {
   BACKEND_URL="${BACKEND_URL:-}"
   [[ -n "$BACKEND_URL" ]] && return
 
-  if [[ "$DEPLOY_TARGET" == "gke" ]]; then
-    local _BE_NS
-    _BE_NS=$([[ "$DEPLOY_MODE" == "lite" ]] && printf 'dash-lite' || printf 'dash-full')
-    local _BE_SVC="${_BE_NS}-backend"
-    BACKEND_URL="http://${_BE_SVC}.${_BE_NS}.svc.cluster.local"
-  else
-    local _IP
-    if [[ -n "$BACKEND_INFRA_DIR" && -d "$BACKEND_INFRA_DIR" ]] && command -v pulumi >/dev/null 2>&1; then
-      BACKEND_URL=$(cd "$BACKEND_INFRA_DIR" && \
-        pulumi stack select "$DEPLOY_MODE" 2>/dev/null && \
-        pulumi stack output backendUrl 2>/dev/null || true)
-    fi
-    if [[ -z "$BACKEND_URL" ]]; then
-      local _LB_NS="${DEPLOY_MODE_PREFIX:-dash-lite}"
-      local _SDK_BIN
-      _SDK_BIN="$(gcloud info --format='value(installation.sdk_root)')/bin"
-      export PATH="${_SDK_BIN}:${PATH}"
-      gcloud container clusters get-credentials "${_LB_NS}-cluster" \
-        --zone "${GCP_REGION}-a" --project "$GCP_PROJECT" --quiet 2>/dev/null || true
-      _IP=$(kubectl get svc "${_LB_NS}-backend" -n "${_LB_NS}" \
-        -o jsonpath='{.status.loadBalancer.ingress[0].ip}' 2>/dev/null || true)
-      [[ -n "$_IP" ]] && BACKEND_URL="http://${_IP}"
-    fi
+  if [[ -n "$BACKEND_INFRA_DIR" && -d "$BACKEND_INFRA_DIR" ]] && command -v pulumi >/dev/null 2>&1; then
+    BACKEND_URL=$(cd "$BACKEND_INFRA_DIR" && \
+      pulumi stack select "$DEPLOY_MODE" 2>/dev/null && \
+      pulumi stack output backendUrl 2>/dev/null || true)
   fi
 
   if [[ -z "$BACKEND_URL" ]]; then
@@ -349,24 +286,6 @@ _build_image() {
   rm -f "$ROOT_DIR/.env.production"
 }
 
-# ── Deploy to GKE ─────────────────────────────────────────────────────────────
-
-_deploy_gke() {
-  printf '\n=== deploying to GKE via Cloud Build ===\n'
-  printf '  Cluster: %s  Region: %s\n' "$GKE_CLUSTER" "$GCP_REGION"
-
-  gcloud services enable cloudbuild.googleapis.com container.googleapis.com \
-    --project "$GCP_PROJECT" --quiet
-
-  gcloud builds submit "$ROOT_DIR/k8s" \
-    --config "$ROOT_DIR/cloudbuild-gke.yaml" \
-    --substitutions "_IMAGE=${IMAGE},_BACKEND_URL=${BACKEND_URL},_CLUSTER=${GKE_CLUSTER},_ZONE=${GKE_ZONE},_NAMESPACE=${K8S_NAMESPACE}" \
-    --project "$GCP_PROJECT"
-
-  FRONTEND_URL="https://react-dashboard.cascadestaffinggroup.com"
-  printf '\nDone. Frontend: %s\n' "$FRONTEND_URL"
-}
-
 # ── Main ──────────────────────────────────────────────────────────────────────
 
 _prompt_menu
@@ -378,9 +297,5 @@ else
   _resolve_deploy_target
   _resolve_backend_url
   _build_image
-  if [[ "$DEPLOY_TARGET" == "gke" ]]; then
-    _deploy_gke
-  else
-    _deploy_cloudrun
-  fi
+  _deploy_cloudrun
 fi

@@ -5,6 +5,15 @@ ROOT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 INFRA_DIR="$ROOT_DIR/infra"
 BACKEND_INFRA_DIR="$(cd "$ROOT_DIR/../springboot-dashboard-backend/infra" 2>/dev/null && pwd || true)"
 
+# ── Deployment note ───────────────────────────────────────────────────────────
+# This React frontend deploys alongside the GKE backend path in springboot-dashboard-backend.
+# When BACKEND_RUNTIME=gke, the backend lives in GKE (dash-full-cluster / dash-full namespace)
+# and this frontend is served via GKE Ingress + ManagedCertificate at:
+#   https://react-dashboard.cascadestaffinggroup.com  (static IP: dash-fe-ip / 34.111.20.9)
+# The Next.js frontend (dashboard-nextjs) is a separate repo that uses BACKEND_RUNTIME=cr
+# (Cloud Run) and is unaffected by deploys here.
+# ─────────────────────────────────────────────────────────────────────────────
+
 _TARGET=""
 DEPLOY_MODE="${DEPLOY_MODE:-}"
 DEPLOY_TARGET=""

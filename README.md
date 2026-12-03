@@ -1,9 +1,9 @@
-# dashboard-frontend — React 19 + TypeScript + GCP Cloud Run
+# dashboard-frontend — React 19 + TypeScript + GCP GKE
 
 Production-grade **React 19 / TypeScript** SPA for the orders dashboard, delivering sub-second
 search and chart responses across 4 M+ orders. Served via multi-stage Docker build (Vite → Nginx),
-deployed as a GCP Cloud Run service managed by **Pulumi TypeScript IaC**. Nginx acts as a BFF proxy —
-routing `/api/*` to the Spring Boot backend with TLS SNI passthrough.
+deployed to a GCP GKE cluster managed by **Pulumi TypeScript IaC**. Nginx acts as a BFF proxy —
+routing `/api/*` to the Spring Boot backend.
 
 ---
 
@@ -15,7 +15,7 @@ routing `/api/*` to the Spring Boot backend with TLS SNI passthrough.
 | **API Explorer** | https://react-dashboard.cascadestaffinggroup.com/api-explorer |
 | **Portfolio demo** | https://bganguly.github.io/#orders_dashboard |
 
-> Cloud Run scales to zero when idle; the first request after a period of inactivity may have a slight delay.
+> Served from GKE (dash-full-cluster) via Ingress + ManagedCertificate at a custom domain; always warm, no cold-start delay.
 
 ---
 
@@ -43,29 +43,29 @@ routing `/api/*` to the Spring Boot backend with TLS SNI passthrough.
 │   └──────────────────┘                                                  │
 │           │ image pull                                                  │
 │           ▼                                                             │
+│   GKE Cluster: dash-full-cluster (us-central1-a)                       │
+│   Namespace: dash-full                                                  │
 │   ┌───────────────────────────────────────────────────────────────┐     │
-│   │                       dash-vpc (private)                      │     │
+│   │  Ingress + ManagedCertificate                                 │     │
+│   │  react-dashboard.cascadestaffinggroup.com (IP: 34.111.20.9)  │     │
 │   │                                                               │     │
-│   │  Cloud Run: dash-frontend          Cloud Run: dash-backend    │     │
+│   │  Pod: dash-frontend (Nginx, port 80)                         │     │
 │   │  ┌─────────────────────────┐       ┌──────────────────────┐   │     │
-│   │  │ Nginx (port 80)         │       │ Spring Boot (8080)   │   │     │
+│   │  │ Nginx                   │       │ Spring Boot (8080)   │   │     │
 │   │  │ • serves Vite dist      │ HTTPS │ • REST /api/*        │   │     │
 │   │  │ • proxies /api/* ───────┼──────►│ • Flyway migrations  │   │     │
-│   │  │   proxy_ssl_server_name │  SNI  │ • 1–5 instances      │   │     │
-│   │  │ • 0–3 instances         │       └──────────┬───────────┘   │     │
-│   │  └─────────────────────────┘                  │               │     │
-│   │           ▲                          Direct VPC Egress        │     │
-│   └───────────┼──────────────────────────────────┼───────────────┘     │
-│               │ HTTPS                             │ private IP           │
-│           Browser                    ┌────────────▼───────────┐        │
-│                                      │  Cloud SQL PG 16       │        │
-│                                      │  4 M+ orders           │        │
-│                                      │  GIN trigram index     │        │
-│                                      │  pre-agg summary tables│        │
-│                                      └────────────────────────┘        │
+│   │  └─────────────────────────┘       └──────────┬───────────┘   │     │
+│   └───────────────────────────────────────────────┼───────────────┘     │
+│               ▲                                   │ JDBC (Neon pooler)  │
+│           Browser (HTTPS)         ┌───────────────▼────────────┐       │
+│                                   │  Neon serverless PostgreSQL│       │
+│                                   │  4 M+ orders               │       │
+│                                   │  GIN trigram index         │       │
+│                                   │  pre-agg summary tables    │       │
+│                                   └────────────────────────────┘       │
 │                                                                         │
-│   Pulumi TypeScript (infra/index.ts) manages all resources above        │
-│   Secret Manager: dash-database-url (injected into backend at runtime)  │
+│   Pulumi TypeScript (infra/index.ts) manages GKE + frontend deployment  │
+│   BACKEND_RUNTIME=gke in springboot-dashboard-backend deploy.sh         │
 └─────────────────────────────────────────────────────────────────────────┘
 
 Deploy flow
@@ -73,22 +73,21 @@ Deploy flow
 local machine
   └─ deploy.sh
        ├─ [1] local   → Vite dev server on :3006
-       ├─ [2] lite    → gcloud builds submit → Artifact Registry
-       │                → pulumi up (min=0 Cloud Run)
-       └─ [3] full    → gcloud builds submit → Artifact Registry
-                        → pulumi up (min=1 Cloud Run)
+       └─ [2]/[3]     → gcloud builds submit → Artifact Registry
+                        → auto-detects GKE cluster (dash-full-cluster)
+                        → deploys to GKE (BACKEND_RUNTIME=gke)
 ```
 
 ### Key design decisions
 
 | Concern | Approach |
 |---|---|
-| **BFF proxy** | Nginx forwards `/api/*` to Spring Boot with `proxy_ssl_server_name on` for Cloud Run SNI; browser sees a single origin, no CORS. |
+| **BFF proxy** | Nginx forwards `/api/*` to Spring Boot; browser sees a single origin, no CORS. |
 | **Image build** | `gcloud builds submit` — no local Docker required. Content-hash tag skips rebuilds when source is unchanged. |
-| **Search** | GIN trigram index on denormalized `search_text` column in Cloud SQL; sub-second on 4 M+ rows without touching raw `orders`. |
-| **Aggregates** | Pre-aggregated summary tables in Cloud SQL — chart queries never hit the raw `orders` table. |
+| **Search** | GIN trigram index on denormalized `search_text` column in Neon PostgreSQL; sub-second on 4 M+ rows without touching raw `orders`. |
+| **Aggregates** | Pre-aggregated summary tables in Neon — chart queries never hit the raw `orders` table. |
 | **Pagination** | Keyset cursor `(placedAt, orderId)` — O(1) deep-page navigation, no OFFSET scans. |
-| **IaC** | Pulumi TypeScript (`infra/index.ts`) — Cloud Run service, IAM, VPC connector, `BACKEND_URL` env all declared as code. |
+| **IaC** | Pulumi TypeScript (`infra/index.ts`) — GKE deployment, Ingress, ManagedCertificate, and `BACKEND_URL` env declared as code. |
 
 ---
 
@@ -97,31 +96,31 @@ local machine
 | Component | Implementation |
 |---|---|
 | **React / TypeScript front-end** | React 19, TypeScript, Vite, Tailwind CSS, Recharts |
-| **BFF layer** | Nginx reverse proxy — `/api/*` → Spring Boot (TLS + `proxy_ssl_server_name on` for Cloud Run SNI) |
-| **Serverless / cloud-native** | Cloud Run — 0–3 instances, scales to zero, no node management |
-| **IaC** | Pulumi TypeScript (`infra/index.ts`) — frontend Cloud Run service, IAM, and `BACKEND_URL` env declared as code |
+| **BFF layer** | Nginx reverse proxy — `/api/*` → Spring Boot |
+| **Runtime** | GKE (dash-full-cluster, namespace dash-full) — always warm, served via Ingress + ManagedCertificate |
+| **IaC** | Pulumi TypeScript (`infra/index.ts`) — GKE deployment, Ingress, ManagedCertificate, and `BACKEND_URL` env declared as code |
 | **Image build** | `gcloud builds submit` — remote Cloud Build, no local Docker |
-| **Performance** | Sub-second chart from pre-aggregated Cloud SQL tables; sub-second search via GIN trigram index on `search_text` |
+| **Performance** | Sub-second chart from pre-aggregated Neon tables; sub-second search via GIN trigram index on `search_text` |
 
 ---
 
 ## Deployment / Running
 
 ```bash
-./scripts/deploy.sh      # [1] local dev · [2] lite (scale-to-zero) · [3] full (min 1 instance)
+./scripts/deploy.sh      # [1] local dev · [2] lite · [3] full
 ./scripts/infra-down.sh  # [1] stop local · [2] destroy lite · [3] destroy full
 ```
 
 | Action | Script | Prompt |
 |---|---|---|
 | Start local dev server (port 3006) | `./scripts/deploy.sh` | `[1]` |
-| Deploy lite to GCP (scale-to-zero) | `./scripts/deploy.sh` | `[2]` |
-| Deploy full to GCP (always warm) | `./scripts/deploy.sh` | `[3]` |
+| Deploy lite to GCP (GKE) | `./scripts/deploy.sh` | `[2]` |
+| Deploy full to GCP (GKE) | `./scripts/deploy.sh` | `[3]` |
 | Stop local dev server | `./scripts/infra-down.sh` | `[1]` |
 | Teardown GCP lite stack | `./scripts/infra-down.sh` | `[2]` |
 | Teardown GCP full stack | `./scripts/infra-down.sh` | `[3]` |
 
-Deploy backend first (`springboot-dashboard-backend`) before deploying this service — `deploy.sh` reads the backend's Pulumi output for `BACKEND_URL`.
+`deploy.sh` auto-detects the GKE cluster (`dash-full-cluster`) and deploys to GKE (`BACKEND_RUNTIME=gke`). Deploy backend first (`springboot-dashboard-backend`) with `BACKEND_RUNTIME=gke` before deploying this service — `deploy.sh` reads the backend's Pulumi output for `BACKEND_URL`. The Next.js frontend (`dashboard-nextjs`) uses the Cloud Run backend path and is unrelated to deploys here.
 
 Override the backend target for local dev:
 
@@ -133,10 +132,10 @@ BACKEND_URL=http://other-host:8080 ./scripts/deploy.sh
 
 | Resource | Cost |
 |---|---|
-| **Cloud Run (lite)** | Scale-to-zero — ~$0 when idle |
-| **Cloud Run (full)** | Min 1 instance — ~$5–10/mo |
-| **Cloud SQL** | Billed continuously — run `infra-down.sh` in the backend repo when not demoing |
+| **GKE node (e2-standard-2)** | ~$48/mo always-on; use a stop/start schedule to reduce to ~$5–8/mo |
+| **Neon serverless PostgreSQL** | Shared with backend — free tier covers demo usage |
 | **Artifact Registry** | Negligible at demo image count |
+| **Cloud Build** | Negligible at demo build frequency |
 
 ---
 
@@ -145,9 +144,9 @@ BACKEND_URL=http://other-host:8080 ./scripts/deploy.sh
 > **4 M+ orders** served with sub-second search and chart responses. Full-text search hits a single GIN trigram index on `search_text`; chart aggregates hit pre-aggregated summary tables — neither touches the raw `orders` table on the hot path.
 
 ```
-Browser ──HTTPS──► Nginx / Cloud Run ──proxy /api/* (SNI)──► Spring Boot / Cloud Run ──VPC──► Cloud SQL PG 16
-                   dash-frontend (this repo)                 dash-backend                      4 M+ rows
-                   0–3 instances                             1–5 instances                     GIN trigram index
+Browser ──HTTPS──► Ingress / GKE (Nginx) ──proxy /api/*──► Spring Boot / GKE ──JDBC (Neon pooler)──► Neon PG
+                   dash-full-cluster                        dash-full namespace                        4 M+ rows
+                   react-dashboard.cascadestaffinggroup.com always warm                                GIN trigram index
 ```
 
 ---
@@ -159,4 +158,4 @@ Browser ──HTTPS──► Nginx / Cloud Run ──proxy /api/* (SNI)──►
 - **Aggregates chart** — stacked bar chart of daily orders by product category; sub-second from pre-aggregated tables, never queries raw orders
 - **Date brush** — Recharts brush on the aggregates chart; drag to zoom into any date window
 - **Dark mode** — system-preference detection via `useIsDark` hook; light / dark / system toggle
-- **BFF proxy** — Nginx forwards `/api/*` to Spring Boot with `proxy_ssl_server_name on`; browser sees a single origin, no CORS
+- **BFF proxy** — Nginx forwards `/api/*` to Spring Boot; browser sees a single origin, no CORS

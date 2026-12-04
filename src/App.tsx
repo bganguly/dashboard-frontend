@@ -153,7 +153,7 @@ export default function App() {
   return (
     <div className="min-h-screen bg-zinc-50 font-sans dark:bg-black pt-14">
       <nav style={{ position: 'fixed', top: 0, left: 0, right: 0, zIndex: 40, borderBottom: '1px solid rgba(255,255,255,0.06)', background: 'rgba(15,15,19,0.9)', backdropFilter: 'blur(16px)' }}>
-        <div style={{ maxWidth: '80rem', margin: '0 auto', padding: '0 1.5rem', height: '3.5rem', display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
+        <div style={{ width: '100%', padding: '0 1.25rem', height: '3.5rem', display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
           <a
             href={`https://bganguly.github.io/#${new URLSearchParams(window.location.search).get('returnTo') || 'orders_dashboard'}`}
             onClick={e => {

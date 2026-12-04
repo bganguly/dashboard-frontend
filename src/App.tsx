@@ -151,21 +151,28 @@ export default function App() {
   }, []);
 
   return (
-    <div className="min-h-screen bg-zinc-50 font-sans dark:bg-black">
-      <a
-        href={`https://bganguly.github.io/#${new URLSearchParams(window.location.search).get('returnTo') || 'orders_dashboard'}`}
-        onClick={e => {
-          e.preventDefault();
-          const key = new URLSearchParams(window.location.search).get('returnTo') || 'orders_dashboard';
-          const url = `https://bganguly.github.io/#${key}`;
-          try { if (window.opener && !window.opener.closed) { window.opener.location.href = url; window.close(); return; } } catch (_) {}
-          window.location.href = url;
-        }}
-        className="fixed top-3 left-3 z-50 inline-flex items-center gap-1 px-3 py-1.5 rounded-md text-xs font-medium no-underline transition-colors"
-        style={{ background: 'rgba(0,0,0,0.65)', border: '1px solid rgba(255,255,255,0.12)', color: '#d4d4d8' }}
-        onMouseEnter={e => (e.currentTarget.style.color = '#fff')}
-        onMouseLeave={e => (e.currentTarget.style.color = '#d4d4d8')}
-      >← Portfolio</a>
+    <div className="min-h-screen bg-zinc-50 font-sans dark:bg-black pt-14">
+      <nav style={{ position: 'fixed', top: 0, left: 0, right: 0, zIndex: 40, borderBottom: '1px solid rgba(255,255,255,0.06)', background: 'rgba(15,15,19,0.9)', backdropFilter: 'blur(16px)' }}>
+        <div style={{ maxWidth: '80rem', margin: '0 auto', padding: '0 1.5rem', height: '3.5rem', display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
+          <a
+            href={`https://bganguly.github.io/#${new URLSearchParams(window.location.search).get('returnTo') || 'orders_dashboard'}`}
+            onClick={e => {
+              e.preventDefault();
+              const key = new URLSearchParams(window.location.search).get('returnTo') || 'orders_dashboard';
+              const url = `https://bganguly.github.io/#${key}`;
+              try { if (window.opener && !window.opener.closed) { window.opener.location.href = url; window.close(); return; } } catch (_) {}
+              window.location.href = url;
+            }}
+            style={{ display: 'flex', alignItems: 'center', gap: '0.5rem', fontSize: '0.875rem', color: '#a1a1aa', textDecoration: 'none', transition: 'color 0.15s' }}
+            onMouseEnter={e => (e.currentTarget.style.color = '#fff')}
+            onMouseLeave={e => (e.currentTarget.style.color = '#a1a1aa')}
+          >
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"><path d="M19 12H5M5 12l7-7M5 12l7 7"/></svg>
+            Portfolio
+          </a>
+          <span style={{ fontSize: '0.75rem', color: '#52525b' }}>Orders Dashboard</span>
+        </div>
+      </nav>
       <main className="w-full px-5 py-8">
         <header className="mb-6 flex items-start justify-between gap-4">
           <div>

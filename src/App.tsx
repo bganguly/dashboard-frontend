@@ -335,9 +335,6 @@ export default function App() {
         </div>
       )}
       <main className="w-full px-5 py-8">
-        <header className="mb-6">
-          <p className="text-sm text-gray-500">Aggregates, search, and order history.</p>
-        </header>
         <div className="flex flex-col gap-6 lg:flex-row">
           <FilterSidebar
             value={filters}

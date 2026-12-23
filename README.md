@@ -1,9 +1,9 @@
-# dashboard-frontend — React 19 + TypeScript + GCP GKE
+# dashboard-frontend — React 19 + TypeScript + GCP Cloud Run
 
 Production-grade **React 19 / TypeScript** SPA for the orders dashboard, delivering sub-second
 search and chart responses across 4 M+ orders. Served via multi-stage Docker build (Vite → Nginx),
-deployed to a GCP GKE cluster managed by **Pulumi TypeScript IaC**. Nginx acts as a BFF proxy —
-routing `/api/*` to the Spring Boot backend.
+deployed to GCP Cloud Run managed by **Pulumi TypeScript IaC**. Nginx acts as a BFF proxy —
+routing `/api/*` to the Spring Boot backend. GKE deployment is also supported via `BACKEND_RUNTIME=gke`.
 
 ---
 
@@ -11,11 +11,11 @@ routing `/api/*` to the Spring Boot backend.
 
 | Endpoint | URL |
 |---|---|
-| **App** | https://react-dashboard.cascadestaffinggroup.com |
-| **API Explorer** | https://react-dashboard.cascadestaffinggroup.com/api-explorer |
+| **App** | https://dash-react-frontend-77y7e2wykq-uc.a.run.app |
+| **API Explorer** | https://dash-react-frontend-77y7e2wykq-uc.a.run.app/api-explorer |
 | **Portfolio demo** | https://bganguly.github.io/#orders_dashboard |
 
-> Served from GKE (dash-full-cluster) via Ingress + ManagedCertificate at a custom domain; always warm, no cold-start delay.
+> Served from Cloud Run; scales to zero when idle — first request after inactivity may have a brief cold-start delay.
 
 ---
 
